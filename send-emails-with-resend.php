@@ -97,6 +97,11 @@ function handle_phpmailer( &$phpmailer ) {
 	 * @var array<int, array{ 0: string, 1: string, 2: string, 3: string, 4: string, 5: bool, 6: string, 7: string }> $old_attachments
 	 */
 	foreach ( $old_attachments as $attachment ) {
+		if ( $attachment[5] ) {
+			$phpmailer->addStringAttachment( $attachment[0], $attachment[1], $attachment[3], $attachment[4], $attachment[6] );
+			continue;
+		}
+
 		$phpmailer->addAttachment( $attachment[0], $attachment[2], $attachment[3], $attachment[4], $attachment[6] );
 	}
 
@@ -105,7 +110,7 @@ function handle_phpmailer( &$phpmailer ) {
 	$body = $old_phpmailer->Body;
 
 	if ( 'text/plain' === $old_phpmailer->ContentType ) {
-		$body = nl2br( $body );
+		$body = nl2br( esc_html( $body ) );
 	}
 
 	$phpmailer->Body = $body;
@@ -198,3 +203,35 @@ function send_test_email(): void {
 	exit;
 }
 add_action( 'admin_init', __NAMESPACE__ . '\send_test_email', 10, 0 );
+
+/**
+ * Delete the log, and its folder, that older versions kept at a public address: uploads/resend/resend.log.
+ *
+ * Runs until the log is gone, then never again. Other files in the folder are kept.
+ *
+ * @return void
+ */
+function delete_old_log(): void {
+	if ( get_option( 'resend_old_log_deleted' ) ) {
+		return;
+	}
+
+	$directory = wp_upload_dir()['basedir'] . '/resend';
+	$pattern   = $directory . '/resend*.log';
+
+	foreach ( (array) glob( $pattern ) as $file ) {
+		wp_delete_file( (string) $file );
+	}
+
+	if ( glob( $pattern ) ) {
+		return;
+	}
+
+	// An empty folder still lists "." and "..".
+	if ( is_dir( $directory ) && 2 === count( (array) scandir( $directory ) ) ) {
+		rmdir( $directory ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+	}
+
+	update_option( 'resend_old_log_deleted', '1' );
+}
+add_action( 'admin_init', __NAMESPACE__ . '\delete_old_log', 10, 0 );

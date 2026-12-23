@@ -13,7 +13,7 @@ namespace CloudCatch\Resend;
 class Resend_CLI extends \WP_CLI_Command {
 
 	/**
-	 * Send an email.
+	 * Send a test email to the site's admin address.
 	 *
 	 * @param array $args       The arguments.
 	 * @param array $assoc_args The associative arguments.
@@ -27,16 +27,12 @@ class Resend_CLI extends \WP_CLI_Command {
 
 		$message = 'This is a test email from Resend.';
 
-		$headers   = array();
-		$headers[] = 'From: Test <info@test.co.uk>';
-		$headers[] = 'Cc: copy_to_1@email.com';
-		$headers[] = 'Cc: copy_to_2@email.com';
-
-		$headers[] = 'Bcc: bcc_to_1@email.com';
-		$headers[] = 'Bcc: bcc_to_2@email.com';
-
-		// Add Reply-To header.
-		$headers[] = "Reply-To: {$recipient}";
+		// Resend's own test inbox, so nobody else gets a copy.
+		$headers = array(
+			'Cc: delivered@resend.dev',
+			'Bcc: delivered@resend.dev',
+			"Reply-To: {$recipient}",
+		);
 
 		$sent = wp_mail( $recipient, $subject, $message, $headers );
 
