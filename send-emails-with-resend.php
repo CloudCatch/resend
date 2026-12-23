@@ -97,6 +97,11 @@ function handle_phpmailer( &$phpmailer ) {
 	 * @var array<int, array{ 0: string, 1: string, 2: string, 3: string, 4: string, 5: bool, 6: string, 7: string }> $old_attachments
 	 */
 	foreach ( $old_attachments as $attachment ) {
+		if ( $attachment[5] ) {
+			$phpmailer->addStringAttachment( $attachment[0], $attachment[1], $attachment[3], $attachment[4], $attachment[6] );
+			continue;
+		}
+
 		$phpmailer->addAttachment( $attachment[0], $attachment[2], $attachment[3], $attachment[4], $attachment[6] );
 	}
 
@@ -105,7 +110,7 @@ function handle_phpmailer( &$phpmailer ) {
 	$body = $old_phpmailer->Body;
 
 	if ( 'text/plain' === $old_phpmailer->ContentType ) {
-		$body = nl2br( $body );
+		$body = nl2br( esc_html( $body ) );
 	}
 
 	$phpmailer->Body = $body;

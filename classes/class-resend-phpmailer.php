@@ -148,15 +148,11 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 			 *     7: string
 			 * } $attachment
 			 */
-			$content = $attachment[0];
-
-			if ( ! $attachment[5] ) {
-				$content = $this->encodeFile( $attachment[0] );
-			}
+			$content = $attachment[5] ? base64_encode( $attachment[0] ) : $this->encodeFile( $attachment[0] );
 
 			$attachments[] = array(
 				'content'  => $content,
-				'filename' => $attachment[1],
+				'filename' => $attachment[2],
 				'type'     => $attachment[4],
 			);
 		}
