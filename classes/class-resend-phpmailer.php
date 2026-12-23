@@ -68,8 +68,8 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 
 			$this->logger->pushHandler(
 				new StreamHandler(
-					// The uploads folder is public, so the name can't be guessed.
-					wp_upload_dir()['basedir'] . '/resend/resend-' . wp_hash( 'resend-log' ) . '.log',
+					// The uploads folder is public, so the log's folder has a name that can't be guessed.
+					wp_upload_dir()['basedir'] . '/resend-' . wp_hash( 'resend-log' ) . '/resend.log',
 					100
 				)
 			);

@@ -203,3 +203,35 @@ function send_test_email(): void {
 	exit;
 }
 add_action( 'admin_init', __NAMESPACE__ . '\send_test_email', 10, 0 );
+
+/**
+ * Delete the log, and its folder, that older versions kept at a public address: uploads/resend/resend.log.
+ *
+ * Runs until the log is gone, then never again. Other files in the folder are kept.
+ *
+ * @return void
+ */
+function delete_old_log(): void {
+	if ( get_option( 'resend_old_log_deleted' ) ) {
+		return;
+	}
+
+	$directory = wp_upload_dir()['basedir'] . '/resend';
+	$pattern   = $directory . '/resend*.log';
+
+	foreach ( (array) glob( $pattern ) as $file ) {
+		wp_delete_file( (string) $file );
+	}
+
+	if ( glob( $pattern ) ) {
+		return;
+	}
+
+	// An empty folder still lists "." and "..".
+	if ( is_dir( $directory ) && 2 === count( (array) scandir( $directory ) ) ) {
+		rmdir( $directory ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+	}
+
+	update_option( 'resend_old_log_deleted', '1' );
+}
+add_action( 'admin_init', __NAMESPACE__ . '\delete_old_log', 10, 0 );
