@@ -87,15 +87,20 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 	}
 
 	/**
-	 * Get the API key.
+	 * Format the sender.
+	 *
+	 * The settings are the default, and WordPress' own filters can change them. A "From" header isn't used,
+	 * because contact forms often set it to the visitor's address, which isn't on a verified domain.
 	 *
 	 * @return string
 	 */
 	protected function formatFrom(): string {
 		$settings = $this->getSettings();
 
-		$from_email = (string) $settings['from_email'];
-		$from_name  = (string) $settings['from_name'];
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filters.
+		$from_email = (string) apply_filters( 'wp_mail_from', (string) $settings['from_email'] );
+		$from_name  = (string) apply_filters( 'wp_mail_from_name', (string) $settings['from_name'] );
+		// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
 
 		if ( empty( $from_name ) ) {
 			return $from_email;
