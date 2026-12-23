@@ -40,7 +40,8 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 function handle_phpmailer( &$phpmailer ) {
 	require_once __DIR__ . '/classes/class-resend-phpmailer.php';
 
-	$resend         = new Resend_PHPMailer();
+	// With exceptions on, like core's own instance, so wp_mail() can report a failure.
+	$resend         = new Resend_PHPMailer( true );
 	$resend->Mailer = 'resend';
 
 	$old_phpmailer   = $phpmailer;
