@@ -18,6 +18,13 @@ use ResendWP\Resend\Client;
 class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 
 	/**
+	 * Headers that describe how the message is encoded, in lower case. Resend sets these itself.
+	 *
+	 * @var string[]
+	 */
+	private const ENCODING_HEADERS = array( 'content-transfer-encoding', 'content-type', 'mime-version' );
+
+	/**
 	 * The logger.
 	 *
 	 * @var ?Logger
@@ -68,7 +75,8 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 
 			$this->logger->pushHandler(
 				new StreamHandler(
-					wp_upload_dir()['basedir'] . '/resend/resend.log',
+					// The uploads folder is public, so the log's folder has a name that can't be guessed.
+					wp_upload_dir()['basedir'] . '/resend-' . wp_hash( 'resend-log' ) . '/resend.log',
 					100
 				)
 			);
@@ -79,15 +87,20 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 	}
 
 	/**
-	 * Get the API key.
+	 * Format the sender.
+	 *
+	 * The settings are the default, and WordPress' own filters can change them. A "From" header isn't used,
+	 * because contact forms often set it to the visitor's address, which isn't on a verified domain.
 	 *
 	 * @return string
 	 */
 	protected function formatFrom(): string {
 		$settings = $this->getSettings();
 
-		$from_email = (string) $settings['from_email'];
-		$from_name  = (string) $settings['from_name'];
+		// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filters.
+		$from_email = (string) apply_filters( 'wp_mail_from', (string) $settings['from_email'] );
+		$from_name  = (string) apply_filters( 'wp_mail_from_name', (string) $settings['from_name'] );
+		// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
 
 		if ( empty( $from_name ) ) {
 			return $from_email;
@@ -147,20 +160,35 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 			 *     7: string
 			 * } $attachment
 			 */
-			$content = $attachment[0];
-
-			if ( ! $attachment[5] ) {
-				$content = $this->encodeFile( $attachment[0] );
-			}
+			$content = $attachment[5] ? base64_encode( $attachment[0] ) : $this->encodeFile( $attachment[0] );
 
 			$attachments[] = array(
 				'content'  => $content,
-				'filename' => $attachment[1],
+				'filename' => $attachment[2],
 				'type'     => $attachment[4],
 			);
 		}
 
 		return $attachments;
+	}
+
+	/**
+	 * Format the PHPMailer custom headers.
+	 *
+	 * @return array<string, string>
+	 */
+	protected function formatHeaders(): array {
+		$headers = array();
+
+		foreach ( $this->getCustomHeaders() as $header ) {
+			if ( in_array( strtolower( $header[0] ), self::ENCODING_HEADERS, true ) ) {
+				continue;
+			}
+
+			$headers[ $header[0] ] = $header[1];
+		}
+
+		return $headers;
 	}
 
 	/**
@@ -189,18 +217,25 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 	 */
 	protected function resendSend( string $header, string $body ): bool {
 		try {
-			$email = $this->resend()->emails->send(
-				array(
-					'from'        => $this->formatFrom(),
-					'subject'     => $this->Subject,
-					'html'        => $this->Body,
-					'to'          => $this->formatRecipients(),
-					'bcc'         => $this->formatRecipients( 'bcc' ),
-					'cc'          => $this->formatRecipients( 'cc' ),
-					'reply_to'    => $this->formatRecipients( 'ReplyTo' ),
-					'attachments' => $this->formatAttachments(),
-				)
-			)->toArray();
+			$parameters = array(
+				'from'        => $this->formatFrom(),
+				'subject'     => $this->Subject,
+				'html'        => $this->Body,
+				'to'          => $this->formatRecipients(),
+				'bcc'         => $this->formatRecipients( 'bcc' ),
+				'cc'          => $this->formatRecipients( 'cc' ),
+				'reply_to'    => $this->formatRecipients( 'ReplyTo' ),
+				'attachments' => $this->formatAttachments(),
+			);
+
+			$headers = $this->formatHeaders();
+
+			// Left out when empty, because the API expects an object and PHP encodes an empty array as a list.
+			if ( $headers ) {
+				$parameters['headers'] = $headers;
+			}
+
+			$email = $this->resend()->emails->send( $parameters )->toArray();
 		} catch ( \Exception $e ) {
 			$email = array(
 				'message' => $e->getMessage(),
