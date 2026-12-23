@@ -18,6 +18,13 @@ use ResendWP\Resend\Client;
 class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 
 	/**
+	 * Headers that describe how the message is encoded, in lower case. Resend sets these itself.
+	 *
+	 * @var string[]
+	 */
+	private const ENCODING_HEADERS = array( 'content-transfer-encoding', 'content-type', 'mime-version' );
+
+	/**
 	 * The logger.
 	 *
 	 * @var ?Logger
@@ -161,6 +168,25 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 	}
 
 	/**
+	 * Format the PHPMailer custom headers.
+	 *
+	 * @return array<string, string>
+	 */
+	protected function formatHeaders(): array {
+		$headers = array();
+
+		foreach ( $this->getCustomHeaders() as $header ) {
+			if ( in_array( strtolower( $header[0] ), self::ENCODING_HEADERS, true ) ) {
+				continue;
+			}
+
+			$headers[ $header[0] ] = $header[1];
+		}
+
+		return $headers;
+	}
+
+	/**
 	 * Check if the email was sent successfully.
 	 *
 	 * @param array $email The response from Resend.
@@ -186,18 +212,25 @@ class Resend_PHPMailer extends \PHPMailer\PHPMailer\PHPMailer {
 	 */
 	protected function resendSend( string $header, string $body ): bool {
 		try {
-			$email = $this->resend()->emails->send(
-				array(
-					'from'        => $this->formatFrom(),
-					'subject'     => $this->Subject,
-					'html'        => $this->Body,
-					'to'          => $this->formatRecipients(),
-					'bcc'         => $this->formatRecipients( 'bcc' ),
-					'cc'          => $this->formatRecipients( 'cc' ),
-					'reply_to'    => $this->formatRecipients( 'ReplyTo' ),
-					'attachments' => $this->formatAttachments(),
-				)
-			)->toArray();
+			$parameters = array(
+				'from'        => $this->formatFrom(),
+				'subject'     => $this->Subject,
+				'html'        => $this->Body,
+				'to'          => $this->formatRecipients(),
+				'bcc'         => $this->formatRecipients( 'bcc' ),
+				'cc'          => $this->formatRecipients( 'cc' ),
+				'reply_to'    => $this->formatRecipients( 'ReplyTo' ),
+				'attachments' => $this->formatAttachments(),
+			);
+
+			$headers = $this->formatHeaders();
+
+			// Left out when empty, because the API expects an object and PHP encodes an empty array as a list.
+			if ( $headers ) {
+				$parameters['headers'] = $headers;
+			}
+
+			$email = $this->resend()->emails->send( $parameters )->toArray();
 		} catch ( \Exception $e ) {
 			$email = array(
 				'message' => $e->getMessage(),
